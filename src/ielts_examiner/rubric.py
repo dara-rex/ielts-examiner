@@ -186,6 +186,8 @@ class ExaminerReport:
     issues: List[DiagnosticIssue] = field(default_factory=list)
     strengths: List[str] = field(default_factory=list)
     next_band_plan: List[str] = field(default_factory=list)
+    upgrades: List[Dict[str, str]] = field(default_factory=list)
+    transcript: Optional[str] = None
     scorer_mode: str = "heuristic"
 
 

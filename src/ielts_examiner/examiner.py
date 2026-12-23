@@ -1,17 +1,21 @@
-"""End-to-end IELTS Writing & Speaking examiner with actionable +0.5 band coaching."""
+"""End-to-end IELTS Writing & Speaking examiner with Whisper ASR and rubric rewrites."""
 
 from __future__ import annotations
 
+from dataclasses import asdict
 from pathlib import Path
 from typing import Dict, List, Literal, Optional, Union
 
+from .asr import WhisperTranscriber
 from .calibrator import (
+    HybridWritingModel,
     RubricCalibrator,
     heuristic_speaking_scores,
     heuristic_writing_scores,
 )
-from .features_speaking import extract_speaking_features
+from .features_speaking import analyze_wav_acoustics, extract_speaking_features
 from .features_writing import extract_writing_features
+from .feedback_llm import generate_rubric_upgrades
 from .rubric import (
     DiagnosticIssue,
     ExaminerReport,
@@ -26,12 +30,20 @@ DEFAULT_MODEL_DIR = Path(__file__).resolve().parents[2] / "models"
 class IELTSExaminer:
     """Rubric-calibrated IELTS Speaking & Writing examiner."""
 
-    def __init__(self, model_dir: Optional[Path] = None):
+    def __init__(self, model_dir: Optional[Path] = None, whisper_model: Optional[str] = None):
         self.model_dir = Path(model_dir) if model_dir else DEFAULT_MODEL_DIR
-        self.writing_calibrator = self._try_load("writing_calibrator.joblib")
-        self.speaking_calibrator = self._try_load("speaking_calibrator.joblib")
+        self.writing_hybrid = self._try_load_hybrid("writing_hybrid.joblib")
+        self.writing_calibrator = self._try_load_calibrator("writing_calibrator.joblib")
+        self.speaking_calibrator = self._try_load_calibrator("speaking_calibrator.joblib")
+        self.transcriber = WhisperTranscriber(model_size=whisper_model)
 
-    def _try_load(self, filename: str) -> Optional[RubricCalibrator]:
+    def _try_load_hybrid(self, filename: str) -> Optional[HybridWritingModel]:
+        path = self.model_dir / filename
+        if path.exists():
+            return HybridWritingModel.load(path)
+        return None
+
+    def _try_load_calibrator(self, filename: str) -> Optional[RubricCalibrator]:
         path = self.model_dir / filename
         if path.exists():
             return RubricCalibrator.load(path)
@@ -43,9 +55,13 @@ class IELTSExaminer:
         prompt: str = "",
         task_type: Literal["task1", "task2"] = "task2",
         use_calibrator: bool = True,
+        include_upgrades: bool = True,
     ) -> ExaminerReport:
         features = extract_writing_features(essay, prompt=prompt, task_type=task_type)
-        if use_calibrator and self.writing_calibrator is not None:
+        if use_calibrator and self.writing_hybrid is not None:
+            criteria = self.writing_hybrid.predict_criteria(essay, features)
+            mode = "hybrid_ml_ensemble"
+        elif use_calibrator and self.writing_calibrator is not None:
             criteria = self.writing_calibrator.predict_criteria(features)
             mode = "ml_calibrated"
         else:
@@ -90,6 +106,21 @@ class IELTSExaminer:
             )
 
         strengths, plan = self._writing_coaching(features, criteria, min_words)
+        upgrades = (
+            [
+                asdict(u)
+                for u in generate_rubric_upgrades(
+                    text=essay,
+                    prompt=prompt,
+                    criteria_scores=criteria,
+                    overall_band=overall,
+                    issues=issues,
+                    module="writing",
+                )
+            ]
+            if include_upgrades
+            else []
+        )
 
         return ExaminerReport(
             module="writing",
@@ -100,6 +131,7 @@ class IELTSExaminer:
             issues=issues,
             strengths=strengths,
             next_band_plan=plan,
+            upgrades=upgrades,
             scorer_mode=mode,
         )
 
@@ -112,6 +144,7 @@ class IELTSExaminer:
         acoustic_override: Optional[Dict[str, float]] = None,
         asr_word_confidences: Optional[List[float]] = None,
         use_calibrator: bool = True,
+        include_upgrades: bool = True,
     ) -> ExaminerReport:
         features = extract_speaking_features(
             transcript=transcript,
@@ -171,6 +204,21 @@ class IELTSExaminer:
             )
 
         strengths, plan = self._speaking_coaching(features, criteria)
+        upgrades = (
+            [
+                asdict(u)
+                for u in generate_rubric_upgrades(
+                    text=transcript,
+                    prompt=prompt,
+                    criteria_scores=criteria,
+                    overall_band=overall,
+                    issues=issues,
+                    module="speaking",
+                )
+            ]
+            if include_upgrades
+            else []
+        )
 
         return ExaminerReport(
             module="speaking",
@@ -181,7 +229,40 @@ class IELTSExaminer:
             issues=issues,
             strengths=strengths,
             next_band_plan=plan,
+            upgrades=upgrades,
+            transcript=transcript,
             scorer_mode=mode,
+        )
+
+    def score_speaking_audio(
+        self,
+        audio_source: Union[str, Path, bytes],
+        prompt: str = "",
+        filename: str = "recording.wav",
+        use_calibrator: bool = True,
+    ) -> ExaminerReport:
+        """End-to-end audio-only IELTS Speaking evaluation using Whisper ASR + acoustic DSP."""
+        suffix = Path(filename).suffix or ".wav"
+        asr_res = self.transcriber.transcribe(audio_source, suffix=suffix)
+
+        # Merge direct WAV RMS acoustics if 16-bit PCM WAV; else use Whisper word-timing acoustics
+        acoustics = dict(asr_res.derived_acoustics)
+        if suffix.lower() == ".wav":
+            try:
+                wav_dsp = analyze_wav_acoustics(audio_source)
+                acoustics.update(wav_dsp)
+                acoustics["asr_intelligibility"] = asr_res.derived_acoustics.get("asr_intelligibility", 0.85)
+            except Exception:
+                pass
+
+        transcript = asr_res.transcript or "(no speech detected)"
+        return self.score_speaking(
+            transcript=transcript,
+            prompt=prompt,
+            duration_sec=asr_res.duration_sec,
+            acoustic_override=acoustics,
+            asr_word_confidences=asr_res.word_confidences or None,
+            use_calibrator=use_calibrator,
         )
 
     @staticmethod

@@ -3,18 +3,39 @@
 from __future__ import annotations
 
 from dataclasses import asdict
+from pathlib import Path
 from typing import Dict, List, Literal, Optional
 
 from fastapi import FastAPI, File, Form, HTTPException, UploadFile
+from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import FileResponse
+from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
 
 from .examiner import IELTSExaminer
 
+STATIC_DIR = Path(__file__).resolve().parent / "static"
+
 app = FastAPI(
     title="NaijaBand IELTS Examiner API",
-    version="0.1.0",
+    version="0.2.0",
     description="Rubric-calibrated IELTS Speaking & Writing ML Examiner tuned for Nigerian candidates.",
 )
+
+app.add_middleware(
+    CORSMiddleware,
+    allow_origins=["*"],
+    allow_methods=["*"],
+    allow_headers=["*"],
+)
+
+if STATIC_DIR.exists():
+    app.mount("/static", StaticFiles(directory=str(STATIC_DIR)), name="static")
+
+
+@app.get("/", include_in_schema=False)
+def index() -> FileResponse:
+    return FileResponse(STATIC_DIR / "index.html")
 
 examiner = IELTSExaminer()
 
@@ -42,6 +63,13 @@ SAMPLE_PROMPTS = {
                 "and how can governments encourage talent to stay?"
             ),
         },
+        {
+            "id": "wt2-renewable-energy",
+            "prompt": (
+                "Some people think governments should invest more in renewable energy, while others "
+                "believe fossil fuels are still necessary for economic growth. Discuss both views and give your own opinion."
+            ),
+        },
     ],
     "speaking_part2": [
         {
@@ -58,6 +86,14 @@ SAMPLE_PROMPTS = {
                 "Describe a time when a piece of technology helped you solve an important problem. "
                 "You should say: what the problem was, what technology you used, how it helped, "
                 "and explain how you felt about the outcome."
+            ),
+        },
+        {
+            "id": "sp2-difficult-decision",
+            "prompt": (
+                "Describe a difficult decision you made that had a positive outcome. "
+                "You should say: what the decision was, why it was difficult, who you consulted, "
+                "and explain how you felt afterward."
             ),
         },
     ],
@@ -84,8 +120,10 @@ class SpeakingScoreRequest(BaseModel):
 def health() -> Dict[str, object]:
     return {
         "status": "ok",
+        "writing_hybrid_loaded": examiner.writing_hybrid is not None,
         "writing_calibrator_loaded": examiner.writing_calibrator is not None,
         "speaking_calibrator_loaded": examiner.speaking_calibrator is not None,
+        "whisper_model": examiner.transcriber.model_size,
     }
 
 
@@ -133,4 +171,24 @@ async def score_speaking_wav(
         )
     except Exception as exc:
         raise HTTPException(status_code=400, detail=f"Invalid 16-bit PCM WAV file: {exc}") from exc
+    return asdict(report)
+
+
+@app.post("/v1/speaking/score-audio")
+async def score_speaking_audio(
+    prompt: str = Form(""),
+    audio: UploadFile = File(...),
+) -> Dict[str, object]:
+    """End-to-end audio-only IELTS Speaking scoring (Whisper ASR + Acoustic DSP + ML Calibrator)."""
+    audio_bytes = await audio.read()
+    if len(audio_bytes) < 512:
+        raise HTTPException(status_code=400, detail="Audio recording is too short or empty.")
+    try:
+        report = examiner.score_speaking_audio(
+            audio_source=audio_bytes,
+            prompt=prompt,
+            filename=audio.filename or "recording.webm",
+        )
+    except Exception as exc:
+        raise HTTPException(status_code=400, detail=f"Failed to transcribe/score audio: {exc}") from exc
     return asdict(report)

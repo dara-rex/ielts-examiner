@@ -1,55 +1,61 @@
 # NaijaBand — IELTS Speaking & Writing AI Examiner
 
-An applied ML system and API for **rubric-calibrated IELTS Speaking & Writing evaluation**, specifically engineered for Nigerian test-takers (IELTS Academic & General Training).
+An end-to-end applied ML system, evaluation suite, and web application for **rubric-calibrated IELTS Speaking & Writing evaluation**, specifically engineered for Nigerian test-takers.
 
 ## Why this exists
-- Nigerian candidates spend **₦250k–₦400k+** per IELTS registration. A realistic, rubric-calibrated examiner that accurately predicts band scores and flags exact +0.5 band improvements prevents costly retakes.
+- Nigerian candidates spend **₦250k–₦400k+** per IELTS registration. An accurate, rubric-calibrated mock examiner prevents costly retakes by exposing exact criterion bottlenecks before exam day.
 - Generic LLM wrappers fail in two key ways:
-  1. **Uncalibrated scoring** (inflating Band 5.5 essays to 7.0 or giving generic praise).
-  2. **Accent & dialect bias** (penalizing valid Nigerian English accents/British spelling while missing real fluency pauses or informal register slips).
+  1. **Uncalibrated scoring** (inflating Band 5.5 essays to 7.0 with vague praise).
+  2. **Accent & dialect bias** (penalizing valid Nigerian accents or British/Commonwealth spelling while missing real pause/hesitation patterns or academic-register slips).
+
+## Real Held-Out Benchmark Results
+
+### IELTS Writing Task 2 (`n = 9,832` train / `n = 491` unseen test essays)
+Trained on [`chillies/IELTS-writing-task-2-evaluation`](https://huggingface.co/datasets/chillies/IELTS-writing-task-2-evaluation) and evaluated on the official held-out test split (zero data leakage, <10ms CPU inference):
+
+| Model | QWK | MAE (Bands) | Pearson *r* | Within ±0.5 Band | Within ±1.0 Band |
+| :--- | :---: | :---: | :---: | :---: | :---: |
+| Heuristic Baseline (rule-based) | 0.131 | 1.243 | 0.317 | 36.2% | 56.8% |
+| Engineered Features (`RidgeCV`, 15 signals) | 0.406 | 0.955 | 0.491 | 44.6% | 69.0% |
+| **Hybrid Ensemble (`TF-IDF` word+char + `HistGradientBoosting`)** | **0.650** | **0.731** | **0.733** | **58.0%** | **82.5%** |
+
+### IELTS Speaking (`n = 14` seed benchmark, Leave-One-Out CV)
+| Model | QWK | MAE (Bands) | Pearson *r* | Within ±0.5 Band |
+| :--- | :---: | :---: | :---: | :---: |
+| Heuristic Baseline | 0.906 | 0.357 | 0.927 | 85.7% |
+| **ML Calibrator (`RidgeCV`, acoustic + fluency features)** | **0.969** | **0.179** | **0.976** | **100.0%** |
 
 ## System Architecture
 
 ```text
 Writing Submission (Prompt + Essay)
-  ├─> Linguistic & Structural Feature Extractor (AWL, Guiraud's R, syntax, cohesion, prompt relevance)
-  ├─> Nigerian-Academic Register & Grammar Diagnostics (Commonwealth-spelling safe)
-  └─> Calibrated Multi-Criterion ML Regressor (TA/TR, CC, LR, GRA) -> Official Half-Band Rounding
+  ├─> 15 Linguistic & Structural Signals (Guiraud's R, AWL, syntax, prompt overlap, mechanics)
+  ├─> Nigerian-Academic Register Checker (accepts valid Commonwealth spelling)
+  ├─> Hybrid Ensemble (Word/Char TF-IDF Ridge + HistGradientBoosting) -> 4 IELTS Criteria
+  └─> Rubric-Anchored Sentence Upgrades (Gemini API optional, deterministic fallback offline)
 
-Speaking Submission (WAV Audio + Transcript / ASR)
-  ├─> Acoustic DSP Feature Extractor (RMS VAD, WPM, articulation rate, hesitations, pitch/energy dynamics)
-  ├─> Disfluency, Lexical & Syntactic Analyzer (fillers, repetitions, clause variety)
-  └─> Accent-Fair Multi-Criterion ML Regressor (FC, LR, GRA, Pronunciation) -> Official Half-Band Rounding
+Speaking Submission (Browser 16-bit WAV / Audio Upload + Transcript / Whisper ASR)
+  ├─> Acoustic DSP (RMS VAD, WPM, articulation rate, pause ratio, >1s hesitations, energy dynamics)
+  ├─> Whisper ASR (`faster-whisper`) word timings + 15% trimmed-mean accent-fair intelligibility
+  └─> Multi-Criterion Calibrated Regressor (FC, LR, GRA, Pronunciation) -> Official Half-Band
 ```
-
-## Project Layout
-- `src/ielts_examiner/rubric.py` — Official IELTS half-band rounding, 4-criterion schemas, and Nigerian-English register rules.
-- `src/ielts_examiner/features_writing.py` — Writing NLP/statistical feature engineering + diagnostics.
-- `src/ielts_examiner/features_speaking.py` — Real WAV acoustic DSP (VAD, pause structure, speech rate) + transcript fluency features.
-- `src/ielts_examiner/calibrator.py` — Trainable scikit-learn multi-output rubric calibrator + model persistence.
-- `src/ielts_examiner/examiner.py` — End-to-end Writing & Speaking examiner with targeted `+0.5 band` coaching plans and pluggable LLM feedback hook.
-- `src/ielts_examiner/api.py` — FastAPI backend (`/v1/writing/score`, `/v1/speaking/score`, `/v1/prompts`, `/health`).
-- `data/` — Seed labeled Writing & Speaking benchmark datasets (`JSONL`).
-- `ml/train_calibrator.py` — Cross-validated training pipeline saving `models/*.joblib`.
-- `ml/evaluate.py` — Benchmark suite reporting **Quadratic Weighted Kappa (QWK)**, MAE, Pearson *r*, and within-±0.5-band accuracy.
 
 ## Quickstart
 
 ```bash
-# Train calibrated models on the seed benchmark
+# 1. Install dependencies
+python3 -m venv .venv
+.venv/bin/pip install -e ".[dev]"
+
+# 2. Download real IELTS dataset & train hybrid models
 .venv/bin/python ml/train_calibrator.py
 
-# Run baseline vs calibrated ML benchmark (QWK, MAE, ±0.5 accuracy)
+# 3. Run held-out ablation benchmark (QWK, MAE, Pearson r, ±0.5 / ±1.0 accuracy)
 .venv/bin/python ml/evaluate.py
 
-# Run test suite
+# 4. Run test suite
 .venv/bin/pytest -v
 
-# Start API server
+# 5. Launch web app & API
 .venv/bin/uvicorn ielts_examiner.api:app --reload --port 8080
 ```
-
-## Roadmap to v1 Product & Portfolio Polish
-1. **Phase 1 (Built here):** Feature engineering, WAV acoustic DSP, rubric calibrator, QWK evaluation harness, FastAPI API, and unit tests.
-2. **Phase 2 (Real Data & Fine-Tuning):** Ingest public IELTS essay datasets (e.g., Kaggle/HuggingFace IELTS Writing) + AfriSpeech-200 / Whisper ASR with word-level timestamps & confidence, then fine-tune a small open LLM (LoRA/DPO) for rubric-grounded explanations.
-3. **Phase 3 (Web MVP & Monetization):** Deploy web frontend (timed Writing editor + browser microphone Speaking simulator) with Paystack pay-per-pack / mock exam bundles.

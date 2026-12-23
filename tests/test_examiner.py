@@ -144,6 +144,10 @@ def test_fastapi_endpoints():
     from ielts_examiner.api import app
 
     client = TestClient(app)
+    res_index = client.get("/")
+    assert res_index.status_code == 200
+    assert "NaijaBand" in res_index.text
+
     res_health = client.get("/health")
     assert res_health.status_code == 200
     assert res_health.json()["status"] == "ok"
@@ -184,4 +188,42 @@ def test_fastapi_endpoints():
     body_s = res_s.json()
     assert 1.0 <= body_s["overall_band"] <= 9.0
     assert body_s["features"]["duration_sec"] > 6.0
+
+
+def test_asr_word_timing_acoustics_accent_fair():
+    from ielts_examiner.asr import WordTiming, derive_acoustics_from_word_timings
+
+    # Simulate Nigerian proper nouns ("Lagos", "jollof") getting lower Whisper probs
+    # while core English words have high intelligibility + one 1.3s hesitation.
+    words = [
+        WordTiming("In", 0.0, 0.2, 0.95),
+        WordTiming("Lagos", 0.22, 0.55, 0.42),
+        WordTiming("many", 0.58, 0.85, 0.94),
+        WordTiming("people", 0.88, 1.2, 0.93),
+        WordTiming("love", 2.5, 2.8, 0.96),  # 1.3s hesitation before "love"
+        WordTiming("jollof", 2.85, 3.2, 0.38),
+        WordTiming("rice", 3.25, 3.6, 0.92),
+        WordTiming("every", 3.65, 3.95, 0.94),
+        WordTiming("weekend", 4.0, 4.4, 0.95),
+    ]
+    ac = derive_acoustics_from_word_timings(words, duration_sec=5.0)
+    assert ac["long_hesitation_per_min"] >= 10.0
+    # Trimmed mean keeps intelligibility high despite low probs on local proper nouns
+    assert ac["asr_intelligibility"] > 0.82
+
+
+def test_offline_rubric_sentence_upgrades():
+    from ielts_examiner.feedback_llm import generate_offline_upgrades
+    from ielts_examiner.rubric import find_academic_register_slips
+
+    essay = (
+        "This essay will discuss about why schools comprise of bad equipments. "
+        "There are a lot of big problems that students face every day."
+    )
+    slips = find_academic_register_slips(essay)
+    upgrades = generate_offline_upgrades(essay, slips, module="writing")
+    assert len(upgrades) >= 2
+    assert "discuss about" not in upgrades[0].upgraded.lower()
+    assert "a lot of" not in upgrades[1].upgraded.lower()
+
 

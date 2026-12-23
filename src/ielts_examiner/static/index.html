@@ -1,0 +1,206 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>NaijaBand — IELTS Speaking &amp; Writing Examiner</title>
+  <meta name="description" content="Rubric-calibrated IELTS Speaking and Writing mock examiner built for Nigerian test-takers. Practice timed essays and Part 2 cue cards with band scores, acoustic fluency metrics, and actionable +0.5 band coaching." />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;600&family=Newsreader:ital,opsz,wght@0,6..72,500;0,6..72,600;1,6..72,400&family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="/static/styles.css" />
+</head>
+<body>
+  <header class="site-header">
+    <div class="container header-inner">
+      <div class="brand">
+        <span class="brand-mark" aria-hidden="true">NB</span>
+        <div>
+          <span class="brand-name">NaijaBand</span>
+          <span class="brand-sub">IELTS Examiner</span>
+        </div>
+      </div>
+
+      <nav class="mode-tabs" role="tablist" aria-label="Exam module">
+        <button id="tab-writing" class="mode-tab active" role="tab" aria-selected="true" data-mode="writing">
+          Writing Examiner
+        </button>
+        <button id="tab-speaking" class="mode-tab" role="tab" aria-selected="false" data-mode="speaking">
+          Speaking Simulator
+        </button>
+      </nav>
+    </div>
+  </header>
+
+  <main class="container main-layout">
+    <section class="intro-strip">
+      <h1>Calibrated IELTS band scoring, built for Nigerian candidates.</h1>
+      <p class="intro-copy">
+        Practice under real exam timing. Get strict Band 1–9 rubric scores across all four criteria,
+        accent-fair acoustic fluency metrics, and sentence-level upgrades—without unfair penalties for British or Nigerian English spelling.
+      </p>
+    </section>
+
+    <!-- WRITING WORKSPACE -->
+    <section id="panel-writing" class="workspace" aria-labelledby="tab-writing">
+      <div class="editor-column">
+        <div class="surface prompt-card">
+          <div class="card-header-row">
+            <div class="task-toggle" role="group" aria-label="Writing task type">
+              <button id="btn-task2" class="seg-btn active" data-task="task2">Task 2 · 40 min · 250w</button>
+              <button id="btn-task1" class="seg-btn" data-task="task1">Task 1 · 20 min · 150w</button>
+            </div>
+            <div class="prompt-actions">
+              <button id="btn-next-writing-prompt" class="ghost-btn" type="button">Shuffle prompt</button>
+              <button id="btn-load-sample-essay" class="ghost-btn" type="button">Load sample</button>
+            </div>
+          </div>
+
+          <label for="writing-prompt-input" class="field-label">Exam Prompt</label>
+          <textarea id="writing-prompt-input" class="prompt-textarea" rows="2" placeholder="Paste or choose an IELTS Writing prompt..."></textarea>
+        </div>
+
+        <div class="surface editor-card">
+          <div class="toolbar-row">
+            <div class="timer-group">
+              <span id="writing-timer-display" class="mono-readout">40:00</span>
+              <button id="btn-writing-timer-toggle" class="ghost-btn compact" type="button">Start timer</button>
+              <button id="btn-writing-timer-reset" class="ghost-btn compact" type="button">Reset</button>
+            </div>
+            <div class="metrics-inline">
+              <span id="writing-word-count" class="stat-chip">0 / 250 words</span>
+              <span id="writing-para-count" class="stat-chip">0 paragraphs</span>
+            </div>
+          </div>
+
+          <label for="writing-essay-input" class="sr-only">Your IELTS Essay</label>
+          <textarea
+            id="writing-essay-input"
+            class="essay-textarea"
+            rows="14"
+            placeholder="Begin writing your response here. Aim for 4 clear paragraphs: Introduction, Body Paragraph 1, Body Paragraph 2, and Conclusion..."
+          ></textarea>
+
+          <div class="submit-row">
+            <span id="writing-status" class="status-text" role="status" aria-live="polite"></span>
+            <button id="btn-score-writing" class="primary-btn" type="button">Grade Essay</button>
+          </div>
+        </div>
+      </div>
+
+      <aside class="report-column" aria-live="polite">
+        <div id="writing-empty-state" class="surface empty-report">
+          <p class="empty-kicker">Examiner Sheet</p>
+          <h2>Ready when you are</h2>
+          <p>
+            Submit an essay (or click <strong>Load sample</strong>) to see your official half-band score,
+            all four rubric bars, academic-register checks, and targeted Band 8+ sentence rewrites.
+          </p>
+          <ul class="checklist">
+            <li>Official IELTS half-band rounding (Task Response, Coherence, Lexical, Grammar)</li>
+            <li>Accepts valid Commonwealth spelling (<em>organisations, centres, programmes</em>)</li>
+            <li>Flags high-frequency register slips &amp; under-length caps</li>
+          </ul>
+        </div>
+
+        <div id="writing-report" class="report-stack hidden"></div>
+      </aside>
+    </section>
+
+    <!-- SPEAKING WORKSPACE -->
+    <section id="panel-speaking" class="workspace hidden" aria-labelledby="tab-speaking">
+      <div class="editor-column">
+        <div class="surface prompt-card">
+          <div class="card-header-row">
+            <span class="kicker-label">Part 2 Cue Card Simulator</span>
+            <div class="prompt-actions">
+              <button id="btn-next-speaking-prompt" class="ghost-btn" type="button">Shuffle cue card</button>
+              <button id="btn-load-sample-speaking" class="ghost-btn" type="button">Load sample</button>
+            </div>
+          </div>
+
+          <label for="speaking-prompt-input" class="field-label">Cue Card Prompt</label>
+          <textarea id="speaking-prompt-input" class="prompt-textarea" rows="3" placeholder="Choose or enter an IELTS Speaking cue card..."></textarea>
+        </div>
+
+        <div class="surface recorder-card">
+          <div class="toolbar-row">
+            <div class="timer-group">
+              <span id="speaking-phase-label" class="phase-label">Ready</span>
+              <span id="speaking-timer-display" class="mono-readout">02:00</span>
+            </div>
+            <div class="recorder-controls">
+              <button id="btn-prep-timer" class="ghost-btn compact" type="button">1-min prep</button>
+              <button id="btn-record-toggle" class="primary-btn compact" type="button">Start Recording</button>
+            </div>
+          </div>
+
+          <div class="waveform-wrap">
+            <canvas id="audio-waveform" width="600" height="72" aria-label="Live microphone level waveform"></canvas>
+            <div id="recording-meta" class="recording-meta">
+              Record directly from your microphone for real pause, speech-rate, and hesitation analysis—or upload a 16-bit WAV file.
+            </div>
+          </div>
+
+          <div class="upload-row">
+            <label for="wav-file-input" class="ghost-btn compact file-btn">Upload .WAV</label>
+            <input id="wav-file-input" type="file" accept=".wav,audio/wav" class="sr-only" />
+            <span id="wav-filename" class="status-text">No audio recorded yet</span>
+          </div>
+
+          <label for="speaking-transcript-input" class="field-label">
+            Transcript <span class="field-hint">(auto-filled while speaking, or edit/paste directly)</span>
+          </label>
+          <textarea
+            id="speaking-transcript-input"
+            class="transcript-textarea"
+            rows="7"
+            placeholder="Your spoken response transcript appears here automatically while recording. You can also paste or refine a transcript before grading..."
+          ></textarea>
+
+          <div class="submit-row">
+            <span id="speaking-status" class="status-text" role="status" aria-live="polite"></span>
+            <button id="btn-score-speaking" class="primary-btn" type="button">Grade Speaking</button>
+          </div>
+        </div>
+      </div>
+
+      <aside class="report-column" aria-live="polite">
+        <div id="speaking-empty-state" class="surface empty-report">
+          <p class="empty-kicker">Speaking Examiner Sheet</p>
+          <h2>Accent-fair fluency analysis</h2>
+          <p>
+            Record a 1–2 minute response (or click <strong>Load sample</strong>) to measure speech pace (WPM),
+            silent pauses, long hesitations, filler density, and all four IELTS Speaking criteria.
+          </p>
+          <ul class="checklist">
+            <li>IELTS never penalizes a Nigerian accent—only clarity, stress, and fluency matter</li>
+            <li>Detects long mid-sentence hesitations (&gt;1.0s) and verbal fillers</li>
+            <li>Generates concrete +0.5 band drills for your two weakest criteria</li>
+          </ul>
+        </div>
+
+        <div id="speaking-report" class="report-stack hidden"></div>
+      </aside>
+    </section>
+
+    <!-- RECENT ATTEMPTS -->
+    <section id="history-section" class="history-section hidden">
+      <div class="history-header">
+        <h2>Session History</h2>
+        <button id="btn-clear-history" class="ghost-btn compact" type="button">Clear session</button>
+      </div>
+      <div id="history-list" class="history-grid"></div>
+    </section>
+  </main>
+
+  <footer class="site-footer">
+    <div class="container footer-inner">
+      <span>NaijaBand — Calibrated IELTS Practice &amp; Examiner Diagnostics</span>
+      <span>Scores follow official IELTS half-band rounding rules.</span>
+    </div>
+  </footer>
+
+  <script src="/static/app.js"></script>
+</body>
+</html>
